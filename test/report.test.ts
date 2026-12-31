@@ -34,6 +34,25 @@ it('summarizes the latest session as markdown', () => {
   expect(sessionReport(new Store(p.root), 'old')).toContain('older session');
 });
 
+it('keeps Markdown and HTML in a prompt literal in the heading', () => {
+  const p = tempProject('turnback-report-');
+  turn(p, 's1', 't1', 'fix *all* the [links] <b>\n# try_a_`b`', () => p.write('b.txt', 'b'));
+  const text = sessionReport(new Store(p.root));
+  expect(text).toContain('## 1. fix \\*all\\* the \\[links\\] \\<b\\> \\# try\\_a\\_\\`b\\`\n');
+});
+
+it('preserves backticks in commands and file names with longer code spans', () => {
+  const p = tempProject('turnback-report-');
+  const base = { agent: 'codex' as const, session: 's1', turn: 't1', cwd: p.root };
+  record({ ...base, kind: 'turn-start', prompt: 'test' });
+  record({ ...base, kind: 'shell', command: 'echo `date`' });
+  p.write('a``b.txt', 'b');
+  record({ ...base, kind: 'turn-end' });
+  const text = sessionReport(new Store(p.root));
+  expect(text).toContain('- Commands: `` echo `date` ``');
+  expect(text).toContain('- Files: ```a``b.txt``` (added)');
+});
+
 it('says so when there is nothing to report', () => {
   const p = tempProject('turnback-report-empty-');
   expect(sessionReport(new Store(p.root))).toBe('No turns recorded yet.');
@@ -121,7 +140,7 @@ it('lists only turns since the branch point that changed files in the pull reque
   expect(text.startsWith(PR_START)).toBe(true);
   expect(text.trimEnd().endsWith(PR_END)).toBe(true);
   expect(text).toContain('### AI provenance');
-  expect(text).toContain('Retry failed \| requests with backoff');
+  expect(text).toContain('Retry failed \\| requests with backoff');
   expect(text).toContain('`a.txt`, `c.txt`');
   expect(text).not.toContain('Unrelated tweak');
   expect(text).not.toContain('before the branch');
