@@ -30,6 +30,34 @@ it('every agent hook fails open when storage cannot be created', () => {
   }
 });
 
+it('finishes list quietly when the reader closes stdout after the first chunk', async () => {
+  const p = tempProject('turnback-pipe-');
+  const store = new Store(p.root);
+  const origin = { agent: 'codex' as const, session: 's', turn: 't' };
+  // Exceed the pipe buffer without recording thousands of turns.
+  store.log({ ...origin, kind: 'turn-start', status: 'ok', prompt: 'x'.repeat(2 * 1024 * 1024) });
+  store.snapshot('baseline', origin);
+
+  const child = spawn(process.execPath, [CLI, 'list'], {
+    cwd: p.root, env: { ...process.env, TURNBACK_HOME: p.home }, windowsHide: true,
+  });
+  let first = '';
+  let stderr = '';
+  child.stdout.once('data', chunk => {
+    first = chunk.toString();
+    child.stdout.destroy();
+  });
+  child.stderr.on('data', chunk => stderr += chunk);
+  const code = await new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+    child.stdin.end();
+  });
+  expect(first).toMatch(/^#1 /);
+  expect(stderr).toBe('');
+  expect(code).toBe(0);
+});
+
 it('serializes ten concurrent hooks without blocking agent tools', async () => {
   const p = tempProject('turnback-parallel-');
   p.write('a.txt', 'x');
