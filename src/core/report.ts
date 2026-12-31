@@ -12,7 +12,18 @@ const MAX_DIFF_CHARS = 400_000;
 /** Session part of a turn ID (`agent:session:turn`). */
 export const sessionOf = (turnId: string) => turnId.split(':').slice(1, -1).join(':');
 
-const code = (text: string) => '`' + text.replaceAll('`', "'") + '`';
+/** Keep prompts on one line and render their Markdown punctuation literally. */
+function markdownText(text: string): string {
+  return text.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[\\`*_[\]<>#|~&]/g, '\\$&');
+}
+
+/** A code span needs a longer delimiter than any run inside, with padding at touching backticks. */
+function code(text: string): string {
+  const longest = (text.match(/`+/g) ?? []).reduce((n, run) => Math.max(n, run.length), 0);
+  const fence = '`'.repeat(longest + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') || (/^ .* $/s.test(text) && /[^ ]/.test(text));
+  return fence + (pad ? ' ' + text + ' ' : text) + fence;
+}
 
 interface ReportTurn {
   turn: Turn;
@@ -53,7 +64,7 @@ export function sessionReport(store: Store, session?: string): string {
     `Session ${code(id)} · ${turns.length} ${turns.length === 1 ? 'turn' : 'turns'} · ${span(turns)}`,
   ];
   turns.forEach(({ turn, prompt, changes, commands }, i) => {
-    lines.push('', `## ${i + 1}. ${prompt ?? '(no prompt)'}`, '');
+    lines.push('', `## ${i + 1}. ${prompt ? markdownText(prompt) : '(no prompt)'}`, '');
     lines.push(`- ${turn.agent} · ${formatTime(turn.time)} · ${files(changes.length)}${turn.status === 'ok' ? '' : ' · partial'}`);
     lines.push(`- Turn: ${code(turn.id)}`);
     if (commands.length) lines.push(`- Commands: ${commands.map(code).join(', ')}`);
@@ -154,7 +165,7 @@ function userGit(root: string, args: string[]): string {
 function cell(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   const short = flat.length > PROMPT_CHARS ? flat.slice(0, PROMPT_CHARS - 1) + '…' : flat;
-  return short.replaceAll('|', '\|');
+  return markdownText(short);
 }
 
 /**
