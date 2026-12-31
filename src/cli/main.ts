@@ -483,6 +483,11 @@ function logHookError(error: unknown): void {
   } catch { /* hooks stay fail-open */ }
 }
 
+// A reader such as head can finish before stdout drains.
+process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code !== 'EPIPE') throw error;
+});
+
 main().catch(e => {
   process.stderr.write(String(e instanceof Error ? e.message : e) + '\n');
   process.exitCode = 2;
